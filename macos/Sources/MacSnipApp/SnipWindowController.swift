@@ -55,13 +55,13 @@ final class SnipWindowController: NSWindowController,
         self.config = config
 
         let window = NSWindow(
-            contentRect: NSRect(x: 140, y: 140, width: 980, height: 640),
+            contentRect: NSRect(x: 140, y: 140, width: 1080, height: 640),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Mac Snip"
-        window.minSize = NSSize(width: 640, height: 420)
+        window.minSize = NSSize(width: 960, height: 420)
         window.isReleasedWhenClosed = false
 
         super.init(window: window)
@@ -164,6 +164,7 @@ final class SnipWindowController: NSWindowController,
                         return
                     }
                     let windowsList = self.config.mode == .window ? CaptureEngine.enumerateVisibleWindows() : []
+                    self.overlayController?.closeAll()
                     let overlay = OverlayController()
                     self.overlayController = overlay
                     overlay.present(captures: captures, mode: self.config.mode, windowsList: windowsList) { [weak self] cropped in
@@ -241,23 +242,31 @@ final class SnipWindowController: NSWindowController,
         if panel.runModal() == .OK, let url = panel.url {
             let fmt = ImageExportFormat.from(url: url)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let data = ImageProcessor.encode(img, format: fmt)
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    if let data = data {
-                        do {
-                            try data.write(to: url, options: .atomic)
-                            self.statusText = "Saved to \(url.lastPathComponent)"
-                            DiagnosticLog.shared.record("Saved image as \(fmt) (\(data.count) bytes)")
-                        } catch {
-                            self.statusText = "Save failed: \(error.localizedDescription)"
-                            DiagnosticLog.shared.record("Save failed: \(error.localizedDescription)")
-                        }
-                    } else {
+                guard let data = ImageProcessor.encode(img, format: fmt) else {
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
                         self.statusText = "Failed to encode image"
                         DiagnosticLog.shared.record("Save failed: image encoding returned nil")
+                        self.syncStatus()
                     }
-                    self.syncStatus()
+                    return
+                }
+                do {
+                    try data.write(to: url, options: .atomic)
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
+                        self.statusText = "Saved to \(url.lastPathComponent)"
+                        DiagnosticLog.shared.record("Saved image as \(fmt) (\(data.count) bytes)")
+                        self.syncStatus()
+                    }
+                } catch {
+                    let errorMessage = error.localizedDescription
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
+                        self.statusText = "Save failed: \(errorMessage)"
+                        DiagnosticLog.shared.record("Save failed: \(errorMessage)")
+                        self.syncStatus()
+                    }
                 }
             }
         }

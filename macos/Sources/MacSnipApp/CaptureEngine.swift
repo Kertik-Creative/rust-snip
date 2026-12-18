@@ -42,7 +42,37 @@ enum CaptureEngine {
         return results
     }
 
+    private struct ScreenSnapshot {
+        let screen: NSScreen
+        let displayID: CGDirectDisplayID
+        let backingScaleFactor: CGFloat
+        let frame: NSRect
+    }
+
+    private static func snapshotScreensOnMain() -> [ScreenSnapshot] {
+        let collect: () -> [ScreenSnapshot] = {
+            NSScreen.screens.compactMap { screen in
+                guard let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+                    return nil
+                }
+                let displayID = CGDirectDisplayID(screenNumber.uint32Value)
+                return ScreenSnapshot(
+                    screen: screen,
+                    displayID: displayID,
+                    backingScaleFactor: max(1.0, screen.backingScaleFactor),
+                    frame: screen.frame
+                )
+            }
+        }
+        if Thread.isMainThread {
+            return collect()
+        }
+        return DispatchQueue.main.sync(execute: collect)
+    }
+
     static func captureAllDisplays(completion: @escaping (Result<[DisplayCapture], Error>) -> Void) {
+        let screenSnapshots = snapshotScreensOnMain()
+
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, error in
             if let error = error {
                 DispatchQueue.main.async { completion(.failure(error)) }
@@ -54,18 +84,17 @@ enum CaptureEngine {
                 return
             }
 
-            let screens = NSScreen.screens
             let group = DispatchGroup()
             let lock = NSLock()
             var captures: [DisplayCapture] = []
             var firstError: Error?
 
             for display in content.displays {
-                guard let screen = screens.first(where: {
-                    ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == display.displayID
-                }) ?? screens.first else { continue }
+                guard let snapshot = screenSnapshots.first(where: { $0.displayID == display.displayID }) else {
+                    continue
+                }
 
-                let scale = max(1.0, screen.backingScaleFactor)
+                let scale = snapshot.backingScaleFactor
                 let filter = SCContentFilter(display: display, excludingWindows: [])
                 let cfg = SCStreamConfiguration()
                 cfg.width = Int(CGFloat(display.width) * scale)
@@ -82,7 +111,7 @@ enum CaptureEngine {
                         let qBounds = CGDisplayBounds(display.displayID)
                         captures.append(DisplayCapture(
                             displayID: display.displayID,
-                            screen: screen,
+                            screen: snapshot.screen,
                             quartzFrame: qBounds,
                             image: cgImage
                         ))

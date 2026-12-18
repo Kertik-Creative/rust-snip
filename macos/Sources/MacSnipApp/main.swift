@@ -1,7 +1,7 @@
 import AppKit
 import MacSnipCore
 
-final class SnipAppDelegate: NSObject, NSApplicationDelegate {
+final class SnipAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var windowController: SnipWindowController!
     private var bugReporterController: BugReporterWindowController?
     private var statusItem: NSStatusItem?
@@ -9,10 +9,12 @@ final class SnipAppDelegate: NSObject, NSApplicationDelegate {
     private var ipcServer: SnipIpcServer?
 
     let startHidden: Bool
+    let triggerSnip: Bool
     let smokeExitMs: Int?
 
-    init(startHidden: Bool, smokeExitMs: Int?) {
+    init(startHidden: Bool, triggerSnip: Bool, smokeExitMs: Int?) {
         self.startHidden = startHidden
+        self.triggerSnip = triggerSnip
         self.smokeExitMs = smokeExitMs
     }
 
@@ -44,7 +46,9 @@ final class SnipAppDelegate: NSObject, NSApplicationDelegate {
             ipcServer = server
         }
 
-        if !startHidden {
+        if triggerSnip && !isSmoke {
+            windowController.triggerCaptureFlow(overrideDelay: 0)
+        } else if !startHidden {
             windowController.showEditorWindow()
         }
 
@@ -117,6 +121,71 @@ final class SnipAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    private var activeTextView: NSTextView? {
+        NSApp.keyWindow?.firstResponder as? NSTextView
+    }
+
+    private var isEditorWindowKey: Bool {
+        guard let editorWindow = windowController?.window else { return false }
+        return NSApp.keyWindow === editorWindow
+    }
+
+    @objc private func menuUndo(_ sender: Any?) {
+        if let tv = activeTextView {
+            if tv.allowsUndo {
+                tv.undoManager?.undo()
+            }
+            return
+        }
+        if isEditorWindowKey {
+            windowController.actionUndo(sender)
+        }
+    }
+
+    @objc private func menuRedo(_ sender: Any?) {
+        if let tv = activeTextView {
+            if tv.allowsUndo {
+                tv.undoManager?.redo()
+            }
+            return
+        }
+        if isEditorWindowKey {
+            windowController.actionRedo(sender)
+        }
+    }
+
+    @objc private func menuCopy(_ sender: Any?) {
+        if let tv = activeTextView {
+            tv.copy(sender)
+            return
+        }
+        if isEditorWindowKey {
+            windowController.actionCopy(sender)
+        }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(menuUndo(_:)):
+            if let tv = activeTextView {
+                return tv.allowsUndo && (tv.undoManager?.canUndo ?? false)
+            }
+            return isEditorWindowKey
+        case #selector(menuRedo(_:)):
+            if let tv = activeTextView {
+                return tv.allowsUndo && (tv.undoManager?.canRedo ?? false)
+            }
+            return isEditorWindowKey
+        case #selector(menuCopy(_:)):
+            if let tv = activeTextView {
+                return tv.selectedRanges.contains { $0.rangeValue.length > 0 }
+            }
+            return isEditorWindowKey
+        default:
+            return true
+        }
+    }
+
     private func buildMainMenu() {
         let mainMenu = NSMenu()
 
@@ -138,12 +207,21 @@ final class SnipAppDelegate: NSObject, NSApplicationDelegate {
         let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         mainMenu.addItem(editItem)
         let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: #selector(SnipWindowController.actionUndo(_:)), keyEquivalent: "z")
-        let redo = editMenu.addItem(withTitle: "Redo", action: #selector(SnipWindowController.actionRedo(_:)), keyEquivalent: "Z")
+        let undoItem = editMenu.addItem(withTitle: "Undo", action: #selector(menuUndo(_:)), keyEquivalent: "z")
+        undoItem.target = self
+        let redo = editMenu.addItem(withTitle: "Redo", action: #selector(menuRedo(_:)), keyEquivalent: "Z")
         redo.keyEquivalentModifierMask = [.command, .shift]
-        editMenu.addItem(withTitle: "Redo (Ctrl+Y)", action: #selector(SnipWindowController.actionRedo(_:)), keyEquivalent: "y")
+        redo.target = self
+        let redoCtrlY = editMenu.addItem(withTitle: "Redo (Ctrl+Y)", action: #selector(menuRedo(_:)), keyEquivalent: "y")
+        redoCtrlY.keyEquivalentModifierMask = [.control]
+        redoCtrlY.target = self
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Copy Image", action: #selector(SnipWindowController.actionCopy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        let copyItem = editMenu.addItem(withTitle: "Copy", action: #selector(menuCopy(_:)), keyEquivalent: "c")
+        copyItem.target = self
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(.separator())
         editMenu.addItem(withTitle: "Run OCR", action: #selector(SnipWindowController.actionOcr(_:)), keyEquivalent: "")
         editItem.submenu = editMenu
 
@@ -197,6 +275,6 @@ BugReportBuilder.installUncaughtExceptionHandler()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
-let delegate = SnipAppDelegate(startHidden: startHidden, smokeExitMs: smokeExitMs)
+let delegate = SnipAppDelegate(startHidden: startHidden, triggerSnip: triggerSnip, smokeExitMs: smokeExitMs)
 app.delegate = delegate
 app.run()

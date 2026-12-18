@@ -11,6 +11,7 @@ final class HotkeyManager {
     }
 
     func registerCtrlShiftS() {
+        unregister()
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
 

@@ -221,12 +221,14 @@ final class OverlayController {
     func present(captures: [DisplayCapture], mode: CaptureMode, windowsList: [WindowCaptureCandidate], completion: @escaping (CGImage?) -> Void) {
         for cap in captures {
             let win = OverlayWindow(
-                contentRect: cap.screen.frame,
+                contentRect: NSRect(origin: .zero, size: cap.screen.frame.size),
                 styleMask: [.borderless],
                 backing: .buffered,
                 defer: false,
                 screen: cap.screen
             )
+            win.setFrame(cap.screen.frame, display: true)
+            win.isReleasedWhenClosed = false
             win.level = .screenSaver
             win.isOpaque = true
             win.hasShadow = false
@@ -254,5 +256,9 @@ final class OverlayController {
             w.close()
         }
         windows.removeAll()
+    }
+
+    deinit {
+        closeAll()
     }
 }

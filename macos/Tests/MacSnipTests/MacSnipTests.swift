@@ -179,6 +179,94 @@ struct MacSnipSelfTestMain {
         let hugeQueryBody = hugeComps?.queryItems?.first(where: { $0.name == "body" })?.value ?? ""
         assertTrue(hugeQueryBody.count <= 6000 && hugeQueryBody.contains("truncated"), "Oversized body is safely truncated")
 
-        print("MacSnipSelfTest: ALL 7 TEST SUITES PASSED")
+        // 8. Blur Z-order in ImageProcessor.flatten
+        let zw = 48
+        let zh = 48
+        let zCtx = CGContext(
+            data: nil,
+            width: zw,
+            height: zh,
+            bitsPerComponent: 8,
+            bytesPerRow: zw * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        )!
+        zCtx.setFillColor(CGColor(srgbRed: 0.0, green: 0.0, blue: 1.0, alpha: 1.0))
+        zCtx.fill(CGRect(x: 0, y: 0, width: zw, height: zh))
+        let zBase = zCtx.makeImage()!
+
+        let zAnns: [Annotation] = [
+            .rect(x0: 6, y0: 6, x1: 18, y1: 18, color: 0xFFFF_0000, width: 4.0),
+            .blur(x0: 0, y0: 0, x1: 24, y1: 24),
+            .rect(x0: 14, y0: 14, x1: 22, y1: 22, color: 0xFF00_FF00, width: 4.0),
+        ]
+        let zFlattened = ImageProcessor.flatten(image: zBase, annotations: zAnns)
+        assertTrue(zFlattened != nil, "Z-order flattened image is non-nil")
+
+        let readCtx = CGContext(
+            data: nil,
+            width: zw,
+            height: zh,
+            bitsPerComponent: 8,
+            bytesPerRow: zw * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        )!
+        readCtx.draw(zFlattened!, in: CGRect(x: 0, y: 0, width: zw, height: zh))
+        let readPtr = readCtx.data!.assumingMemoryBound(to: UInt8.self)
+        let readStride = readCtx.bytesPerRow
+        func pixelAt(_ x: Int, _ y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+            let off = y * readStride + x * 4
+            return (readPtr[off], readPtr[off + 1], readPtr[off + 2])
+        }
+
+        // (2, 2) was originally pure blue, in same 12x12 blur block as earlier red rect -> gains red from blur
+        let pBlurredBg = pixelAt(2, 2)
+        assertTrue(pBlurredBg.r > 10 && pBlurredBg.b < 245, "Blur mixes earlier red annotation into block (got \(pBlurredBg))")
+        // (6, 6) was on earlier red rect stroke -> averaged with blue by blur, not solid red
+        let pBlurredRed = pixelAt(6, 6)
+        assertTrue(pBlurredRed.r < 220 && pBlurredRed.b > 20, "Earlier annotation under blur is pixelated (got \(pBlurredRed))")
+        // (14, 14) is on green rect drawn AFTER blur -> remains crisp bright green on top
+        let pTopGreen = pixelAt(14, 14)
+        assertTrue(pTopGreen.g > 200 && pTopGreen.r < 30 && pTopGreen.b < 30, "Annotation after blur stays crisp on top (got \(pTopGreen))")
+
+        // 9. BugReportBuilder path redaction
+        let home = NSHomeDirectory()
+        let rawText = "Home=\(home)/Desktop/shot.png Other=/Users/alice/Documents/secret.txt"
+        let redacted = BugReportBuilder.redactPaths(rawText)
+        assertTrue(!redacted.contains(home), "redactPaths strips NSHomeDirectory()")
+        assertTrue(!redacted.contains("/Users/alice"), "redactPaths strips /Users/<name>")
+        assertTrue(redacted.contains("~/Desktop/shot.png"), "redactPaths replaces home with ~")
+        assertTrue(redacted.contains("/Users/<redacted>/Documents/secret.txt"), "redactPaths replaces /Users/<name> with /Users/<redacted>")
+
+        let pathState = BugReportStateSummary(
+            lastCrashReport: "Fatal at /Users/bob/src/App.swift and \(home)/Library/Logs/MacSnip"
+        )
+        let pathLogs = ["[2026-12-18T15:00:00.000Z] Saved \(home)/Desktop/img.png and /Users/charlie/out.png"]
+        let redactedReport = BugReportBuilder.formatMarkdownReport(
+            title: "Error in \(home)/test",
+            category: .bug,
+            description: "Opened /Users/alice/file.png",
+            includeDiagnostics: true,
+            includeLogs: true,
+            stateSummary: pathState,
+            logs: pathLogs
+        )
+        assertTrue(!redactedReport.contains(home), "Markdown report redacts NSHomeDirectory()")
+        assertTrue(!redactedReport.contains("/Users/alice") && !redactedReport.contains("/Users/bob") && !redactedReport.contains("/Users/charlie"), "Markdown report redacts all /Users/<name> paths")
+        assertTrue(redactedReport.contains("/Users/<redacted>"), "Markdown report contains /Users/<redacted>")
+        assertTrue(redactedReport.contains("~/Library/Logs/MacSnip"), "Markdown report contains ~ path")
+
+        let redactedURL = BugReportBuilder.githubIssueURL(
+            title: "Crash at \(home)/file",
+            body: "Stack: /Users/bob/main.swift"
+        )
+        let redactedComps = redactedURL.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+        let redactedQueryTitle = redactedComps?.queryItems?.first(where: { $0.name == "title" })?.value ?? ""
+        let redactedQueryBody = redactedComps?.queryItems?.first(where: { $0.name == "body" })?.value ?? ""
+        assertTrue(!redactedQueryTitle.contains(home) && redactedQueryTitle.contains("~/file"), "GitHub URL title redacts paths")
+        assertTrue(!redactedQueryBody.contains("/Users/bob") && redactedQueryBody.contains("/Users/<redacted>/main.swift"), "GitHub URL body redacts paths")
+
+        print("MacSnipSelfTest: ALL 9 TEST SUITES PASSED")
     }
 }

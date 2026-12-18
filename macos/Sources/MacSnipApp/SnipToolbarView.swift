@@ -68,53 +68,54 @@ final class SnipToolbarView: NSView {
 
     private func rebuildButtons() {
         buttons.removeAll()
-        var x: CGFloat = 10.0
+        var x: CGFloat = 8.0
         let y: CGFloat = 6.0
         let h: CGFloat = 34.0
 
         func addBtn(_ w: CGFloat, _ label: String, _ action: SnipToolbarAction, accent: Bool = false, active: Bool = false, swatch: UInt32? = nil) {
             buttons.append(ButtonItem(rect: CGRect(x: x, y: y, width: w, height: h), label: label, action: action, isAccent: accent, isActive: active, swatchColor: swatch))
-            x += w + 4.0
+            x += w + 3.0
         }
 
-        addBtn(56, "New", .newSnip, accent: true)
-        addBtn(58, mode.shortLabel, .cycleMode)
-        addBtn(36, "\(delaySecs)s", .cycleDelay)
-        x += 8.0
+        addBtn(48, "New", .newSnip, accent: true)
+        addBtn(54, mode.shortLabel, .cycleMode)
+        addBtn(32, "\(delaySecs)s", .cycleDelay)
+        x += 6.0
 
         for tool in ToolKind.allCases {
             let w: CGFloat
             switch tool {
-            case .select, .pen: w = 42
-            case .highlighter, .arrow: w = 50
-            case .rect, .blur, .crop: w = 44
+            case .select, .pen, .rect, .blur: w = 36
+            case .crop: w = 40
+            case .highlighter: w = 42
+            case .arrow: w = 46
             }
             addBtn(w, tool.label, .selectTool(tool), active: activeTool == tool)
         }
-        x += 8.0
+        x += 6.0
 
         for col in Self.colorSwatches {
-            addBtn(22, "", .selectColor(col), active: activeColor == col, swatch: col)
+            addBtn(20, "", .selectColor(col), active: activeColor == col, swatch: col)
         }
-        x += 8.0
+        x += 6.0
 
-        addBtn(44, "Undo", .undo)
-        addBtn(44, "Redo", .redo)
-        x += 8.0
+        addBtn(42, "Undo", .undo)
+        addBtn(42, "Redo", .redo)
+        x += 6.0
 
-        addBtn(26, "-", .zoomOut)
-        addBtn(46, "100%", .zoomReset)
-        addBtn(26, "+", .zoomIn)
+        addBtn(24, "-", .zoomOut)
+        addBtn(42, "100%", .zoomReset)
+        addBtn(24, "+", .zoomIn)
 
-        var rx = max(x + 170.0, bounds.width - 10.0)
+        var rx = max(x + 154.0, bounds.width - 8.0)
         func addRightBtn(_ w: CGFloat, _ label: String, _ action: SnipToolbarAction) {
             rx -= w
             buttons.append(ButtonItem(rect: CGRect(x: rx, y: y, width: w, height: h), label: label, action: action, isAccent: false, isActive: false, swatchColor: nil))
-            rx -= 6.0
+            rx -= 4.0
         }
-        addRightBtn(54, "Copy", .copy)
-        addRightBtn(52, "Save", .save)
-        addRightBtn(48, "OCR", .ocr)
+        addRightBtn(48, "Copy", .copy)
+        addRightBtn(46, "Save", .save)
+        addRightBtn(44, "OCR", .ocr)
     }
 
     override func draw(_ dirtyRect: NSRect) {

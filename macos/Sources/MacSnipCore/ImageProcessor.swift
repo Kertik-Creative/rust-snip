@@ -20,6 +20,7 @@ public enum ImageProcessor {
     public static func crop(_ image: CGImage, x: Int, y: Int, width: Int, height: Int) -> CGImage? {
         let iw = image.width
         let ih = image.height
+        guard iw > 0, ih > 0 else { return nil }
         let cx = max(0, min(x, iw - 1))
         let cy = max(0, min(y, ih - 1))
         let cw = max(1, min(width, iw - cx))
@@ -28,15 +29,18 @@ public enum ImageProcessor {
     }
 
     public static func applyBlockPixelate(
-        pixels: inout [UInt8],
+        pixels: UnsafeMutableBufferPointer<UInt8>,
         width: Int,
         height: Int,
+        bytesPerRow: Int? = nil,
         x0: Double,
         y0: Double,
         x1: Double,
         y1: Double,
         blockSize: Int = 12
     ) {
+        let stride = bytesPerRow ?? (width * 4)
+        guard width > 0, height > 0, stride >= width * 4, pixels.count >= height * stride else { return }
         let minX = max(0, Int(floor(min(x0, x1))))
         let maxX = min(width, Int(ceil(max(x0, x1))))
         let minY = max(0, Int(floor(min(y0, y1))))
@@ -56,7 +60,7 @@ public enum ImageProcessor {
                 var count = 0
 
                 for py in by..<blockEndY {
-                    let rowBase = py * width * 4
+                    let rowBase = py * stride
                     for px in bx..<blockEndX {
                         let off = rowBase + px * 4
                         sumR += Int(pixels[off])
@@ -72,7 +76,7 @@ public enum ImageProcessor {
                     let avgB = UInt8(sumB / count)
                     let avgA = UInt8(sumA / count)
                     for py in by..<blockEndY {
-                        let rowBase = py * width * 4
+                        let rowBase = py * stride
                         for px in bx..<blockEndX {
                             let off = rowBase + px * 4
                             pixels[off] = avgR
@@ -88,6 +92,31 @@ public enum ImageProcessor {
         }
     }
 
+    public static func applyBlockPixelate(
+        pixels: inout [UInt8],
+        width: Int,
+        height: Int,
+        x0: Double,
+        y0: Double,
+        x1: Double,
+        y1: Double,
+        blockSize: Int = 12
+    ) {
+        pixels.withUnsafeMutableBufferPointer { buf in
+            applyBlockPixelate(
+                pixels: buf,
+                width: width,
+                height: height,
+                bytesPerRow: width * 4,
+                x0: x0,
+                y0: y0,
+                x1: x1,
+                y1: y1,
+                blockSize: blockSize
+            )
+        }
+    }
+
     /// Renders all annotations non-destructively onto a copy of `image` in top-left pixel coordinates.
     public static func flatten(image: CGImage, annotations: [Annotation]) -> CGImage? {
         let w = image.width
@@ -95,12 +124,11 @@ public enum ImageProcessor {
         guard w > 0, h > 0 else { return nil }
 
         let bytesPerRow = w * 4
-        var pixels = [UInt8](repeating: 0, count: h * bytesPerRow)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
 
         guard let ctx = CGContext(
-            data: &pixels,
+            data: nil,
             width: w,
             height: h,
             bitsPerComponent: 8,
@@ -114,11 +142,12 @@ public enum ImageProcessor {
         // Draw base image into CGContext (CGContext has Y-up; draw full bounds)
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
 
-        // First apply pixelate/blur annotations directly to pixel buffer
-        for ann in annotations {
-            if case .blur(let x0, let y0, let x1, let y1) = ann {
-                applyBlockPixelate(pixels: &pixels, width: w, height: h, x0: x0, y0: y0, x1: x1, y1: y1, blockSize: 12)
-            }
+        let actualBytesPerRow = ctx.bytesPerRow
+        let pixelBuffer: UnsafeMutableBufferPointer<UInt8>? = ctx.data.map { raw in
+            UnsafeMutableBufferPointer(
+                start: raw.assumingMemoryBound(to: UInt8.self),
+                count: h * actualBytesPerRow
+            )
         }
 
         // Switch CGContext transform to top-left origin so image-pixel coords match directly
@@ -128,10 +157,24 @@ public enum ImageProcessor {
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
 
+        // Render annotations in a single sequential pass so blur respects exact Z-order
         for ann in annotations {
             switch ann {
-            case .blur:
-                break
+            case .blur(let x0, let y0, let x1, let y1):
+                if let pixelBuffer = pixelBuffer {
+                    ctx.flush()
+                    applyBlockPixelate(
+                        pixels: pixelBuffer,
+                        width: w,
+                        height: h,
+                        bytesPerRow: actualBytesPerRow,
+                        x0: x0,
+                        y0: y0,
+                        x1: x1,
+                        y1: y1,
+                        blockSize: 12
+                    )
+                }
             case .pen(let points, let color, let width):
                 drawStroke(ctx: ctx, points: points, color: color, alpha: 1.0, width: width)
             case .highlighter(let points, let color, let width):
