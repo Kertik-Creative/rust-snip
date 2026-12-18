@@ -117,7 +117,25 @@ public enum BugReportBuilder {
         let url = lastCrashURL(directory: directory)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        return trimmed.isEmpty ? nil : redactPaths(trimmed)
+    }
+
+    public static func redactPaths(_ text: String) -> String {
+        var result = text
+        let home = NSHomeDirectory()
+        if !home.isEmpty {
+            result = result.replacingOccurrences(of: home, with: "~")
+        }
+        if let regex = try? NSRegularExpression(pattern: "/Users/[^/\\s]+", options: []) {
+            let range = NSRange(result.startIndex..<result.endIndex, in: result)
+            result = regex.stringByReplacingMatches(
+                in: result,
+                options: [],
+                range: range,
+                withTemplate: "/Users/<redacted>"
+            )
+        }
+        return result
     }
 
     public static func installUncaughtExceptionHandler() {
@@ -192,11 +210,12 @@ public enum BugReportBuilder {
             }
             if let crash = stateSummary.lastCrashReport?.trimmingCharacters(in: .whitespacesAndNewlines),
                !crash.isEmpty {
+                let redactedCrash = redactPaths(crash)
                 let clippedCrash: String
-                if crash.count > maxCrashPreviewCharacters {
-                    clippedCrash = String(crash.suffix(maxCrashPreviewCharacters))
+                if redactedCrash.count > maxCrashPreviewCharacters {
+                    clippedCrash = String(redactedCrash.suffix(maxCrashPreviewCharacters))
                 } else {
-                    clippedCrash = crash
+                    clippedCrash = redactedCrash
                 }
                 lines.append("")
                 lines.append("#### Last Uncaught Exception (`last-crash.txt`)")
@@ -213,7 +232,7 @@ public enum BugReportBuilder {
                 logLines.append("_No recent log entries._")
             } else {
                 logLines.append("```text")
-                logLines.append(contentsOf: logs)
+                logLines.append(contentsOf: logs.map { redactPaths($0) })
                 logLines.append("```")
             }
             sections.append(logLines.joined(separator: "\n"))
@@ -232,9 +251,9 @@ public enum BugReportBuilder {
         logs: [String] = DiagnosticLog.shared.recentLogs()
     ) -> String {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveTitle = trimmedTitle.isEmpty ? "Untitled Report" : trimmedTitle
+        let effectiveTitle = redactPaths(trimmedTitle.isEmpty ? "Untitled Report" : trimmedTitle)
         let trimmedDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveDesc = trimmedDesc.isEmpty ? "_No description provided._" : trimmedDesc
+        let effectiveDesc = redactPaths(trimmedDesc.isEmpty ? "_No description provided._" : trimmedDesc)
 
         var parts: [String] = [
             "# [\(category.rawValue)] \(effectiveTitle)",
@@ -252,7 +271,7 @@ public enum BugReportBuilder {
             parts.append(diagnosticsSection)
         }
 
-        return parts.joined(separator: "\n\n") + "\n"
+        return redactPaths(parts.joined(separator: "\n\n") + "\n")
     }
 
     @discardableResult
@@ -285,17 +304,19 @@ public enum BugReportBuilder {
             return nil
         }
 
+        let redactedTitle = redactPaths(title)
+        let redactedBody = redactPaths(body)
         let safeBody: String
-        if body.count > maxGitHubBodyCharacters {
+        if redactedBody.count > maxGitHubBodyCharacters {
             let suffix = "\n\n... (truncated; full report copied or saved locally)"
             let keepCount = max(0, maxGitHubBodyCharacters - suffix.count)
-            safeBody = String(body.prefix(keepCount)) + suffix
+            safeBody = String(redactedBody.prefix(keepCount)) + suffix
         } else {
-            safeBody = body
+            safeBody = redactedBody
         }
 
         components.queryItems = [
-            URLQueryItem(name: "title", value: title),
+            URLQueryItem(name: "title", value: redactedTitle),
             URLQueryItem(name: "body", value: safeBody)
         ]
         return components.url

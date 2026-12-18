@@ -3,7 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-MACOS_TOOLS_DIR="$(cd "${PROJECT_DIR}/.." && pwd)"
 
 APP_BUNDLE="${PROJECT_DIR}/build/Mac Snip.app"
 OUT_DIR="${PROJECT_DIR}/build/installers"
@@ -47,8 +46,16 @@ pkgbuild \
     "${PKGS_DIR}/MacSnipComponent.pkg"
 
 rm -f "${PKG_OUT}"
+DIST_XML="${WORK_DIR}/distribution.xml"
+HOST_ARCH="$(uname -m)"
+if grep -q 'hostArchitectures=' "${SCRIPT_DIR}/distribution.xml"; then
+    sed "s/hostArchitectures=\"[^\"]*\"/hostArchitectures=\"${HOST_ARCH}\"/" "${SCRIPT_DIR}/distribution.xml" > "${DIST_XML}"
+else
+    cp "${SCRIPT_DIR}/distribution.xml" "${DIST_XML}"
+fi
+
 productbuild \
-    --distribution "${SCRIPT_DIR}/distribution.xml" \
+    --distribution "${DIST_XML}" \
     --resources "${SCRIPT_DIR}" \
     --package-path "${PKGS_DIR}" \
     "${PKG_OUT}"

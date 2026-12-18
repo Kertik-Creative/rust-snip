@@ -22,6 +22,9 @@ public enum SnipIpc {
         guard fd >= 0 else { return false }
         defer { Darwin.close(fd) }
 
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let pathBytes = Array(socketURL.path.utf8)
@@ -57,6 +60,7 @@ public enum SnipIpc {
 
 public final class SnipIpcServer: @unchecked Sendable {
     private let socketURL: URL
+    private let stateLock = NSLock()
     private var listenFd: Int32 = -1
     private var running = false
     private let onCommand: @Sendable (SnipIpcCommand) -> Void
@@ -67,6 +71,8 @@ public final class SnipIpcServer: @unchecked Sendable {
     }
 
     public func start() {
+        stop()
+
         let dir = socketURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         unlink(socketURL.path)
@@ -102,16 +108,30 @@ public final class SnipIpcServer: @unchecked Sendable {
         }
         chmod(socketURL.path, 0o600)
 
+        stateLock.lock()
         listenFd = fd
         running = true
+        stateLock.unlock()
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            while let self = self, self.running {
-                let client = Darwin.accept(fd, nil, nil)
+            while let self = self {
+                self.stateLock.lock()
+                let isRunning = self.running
+                let currentFd = self.listenFd
+                self.stateLock.unlock()
+                guard isRunning, currentFd >= 0 else { break }
+
+                let client = Darwin.accept(currentFd, nil, nil)
                 if client < 0 {
-                    if !self.running { break }
+                    self.stateLock.lock()
+                    let stillRunning = self.running
+                    self.stateLock.unlock()
+                    if !stillRunning { break }
                     continue
                 }
+                var tv = timeval(tv_sec: 2, tv_usec: 0)
+                setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
                 var buf = [UInt8](repeating: 0, count: 1024)
                 var payload = Data()
                 while payload.count < 8192 {
@@ -128,11 +148,15 @@ public final class SnipIpcServer: @unchecked Sendable {
     }
 
     public func stop() {
+        stateLock.lock()
         running = false
-        if listenFd >= 0 {
-            Darwin.shutdown(listenFd, SHUT_RDWR)
-            Darwin.close(listenFd)
-            listenFd = -1
+        let fdToClose = listenFd
+        listenFd = -1
+        stateLock.unlock()
+
+        if fdToClose >= 0 {
+            Darwin.shutdown(fdToClose, SHUT_RDWR)
+            Darwin.close(fdToClose)
         }
         unlink(socketURL.path)
     }

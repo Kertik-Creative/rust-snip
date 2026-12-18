@@ -123,10 +123,10 @@ private enum MacSnipSetup {
         process.standardOutput = FileHandle.nullDevice
 
         try process.run()
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
         if process.terminationStatus != 0 {
-            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
             let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let fallback = "\(executable) exited with status \(process.terminationStatus)"
             throw SetupError.commandFailed(errMsg.isEmpty ? fallback : errMsg)
@@ -172,7 +172,8 @@ private enum MacSnipSetup {
             }
         }
 
-        let exeURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let rawExeURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let exeURL = rawExeURL.resolvingSymlinksInPath()
         let exeDir = exeURL.deletingLastPathComponent()
         let candidates = [
             exeDir.appendingPathComponent(appBundleName, isDirectory: true),

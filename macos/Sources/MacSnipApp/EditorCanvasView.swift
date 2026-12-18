@@ -289,7 +289,12 @@ final class EditorCanvasView: NSView {
                 doc.push(.blur(x0: draftStart.x, y0: draftStart.y, x1: imgPt.x, y1: imgPt.y))
             }
         case .crop:
-            applyCropIfReady()
+            let cb = (draftStart.x, draftStart.y, imgPt.x, imgPt.y)
+            if abs(cb.2 - cb.0) >= 4.0 && abs(cb.3 - cb.1) >= 4.0 {
+                cropBox = cb
+            } else {
+                cropBox = nil
+            }
         case .select:
             break
         }
@@ -330,11 +335,12 @@ final class EditorCanvasView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 && activeTool == .crop && cropBox != nil { // Enter
+        if (event.keyCode == 36 || event.keyCode == 76) && activeTool == .crop && cropBox != nil { // Enter / Return
             applyCropIfReady()
         } else if event.keyCode == 53 && cropBox != nil { // Escape
             cropBox = nil
             needsDisplay = true
+            delegate?.canvasDidUpdateState(self)
         } else {
             super.keyDown(with: event)
         }
