@@ -2,6 +2,10 @@
 
 A lightweight, native Windows 11 screenshot & annotation utility written in Rust using Win32, Direct2D/DirectWrite, DXGI Desktop Duplication, WIC, and Windows Runtime OCR.
 
+## Download
+
+Pre-built Windows binaries and the standalone installer (`rust-snip-setup.exe`) are available on the [GitHub Releases](https://github.com/Kertik-Creative/rust-snip/releases) page.
+
 ## Features
 
 - **Capture Modes**: Rectangle, Window (via DWM/Win32 window enumeration), and Fullscreen capture across multi-monitor virtual desktops.
@@ -19,6 +23,18 @@ A lightweight, native Windows 11 screenshot & annotation utility written in Rust
   - Global `Ctrl+Shift+S` hotkey (`RegisterHotKey`).
   - Single-instance named-pipe IPC (`--snip`, `--tray`).
   - Persistent user configuration at `%LOCALAPPDATA%\RustSnip\config.json`.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+Shift+S` | Global hotkey to start a new snip |
+| `Ctrl+N` | Start a new snip (editor) |
+| `Ctrl+C` | Copy annotated image to clipboard |
+| `Ctrl+S` | Save image (PNG / JPEG) |
+| `Ctrl+Z` | Undo last annotation |
+| `Ctrl+Y` | Redo annotation |
+| `Ctrl+Wheel` | Zoom canvas in / out |
 
 ## Architecture
 
