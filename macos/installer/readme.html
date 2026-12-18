@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #1d1d1f;
+    margin: 16px 20px;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    .notice { background: rgba(255, 196, 0, 0.12); border-color: rgba(255, 196, 0, 0.35); }
+    code { background: rgba(255, 255, 255, 0.1); }
+  }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px 0; }
+  h3 { font-size: 13px; font-weight: 600; margin: 14px 0 4px 0; }
+  p { margin: 0 0 10px 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    background: rgba(0, 0, 0, 0.06);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .notice {
+    background: rgba(255, 204, 0, 0.14);
+    border: 1px solid rgba(204, 153, 0, 0.4);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 12px 0;
+  }
+</style>
+</head>
+<body>
+  <h2>Important Notes &amp; Permissions</h2>
+
+  <div class="notice">
+    <strong>Screen Recording Permission Required</strong><br>
+    On your first capture, macOS will ask for Screen Recording permission for <strong>Mac Snip</strong>.
+    Enable it in <em>System Settings &rarr; Privacy &amp; Security &rarr; Screen Recording</em>.
+    If you upgrade or reinstall Mac Snip, toggle the permission off and back on if macOS prompts again.
+  </div>
+
+  <h3>Quick Shortcuts</h3>
+  <p>
+    <code>Ctrl+Shift+S</code> &mdash; Start a new snip<br>
+    <code>&#8984;C</code> / <code>&#8984;S</code> &mdash; Copy image or save as PNG/JPEG<br>
+    <code>&#8984;&#8997;B</code> &mdash; Open the built-in Bug Reporter
+  </p>
+
+  <h3>Bug Reporter &amp; Diagnostic Logs</h3>
+  <p>
+    Mac Snip includes a native Bug Reporter under <em>Help &rarr; Report a Bug...</em> and in the menu bar icon menu.
+    Diagnostic bug reports and uncaught exception logs are saved locally in <code>~/Library/Logs/MacSnip/</code> and are never uploaded automatically.
+  </p>
+</body>
+</html>

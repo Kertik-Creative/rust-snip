@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Mac Snip</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <readme file="readme.html" mime-type="text/html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.macostools.MacSnip.pkg"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.macostools.MacSnip.pkg" visible="false">
+        <pkg-ref id="com.macostools.MacSnip.pkg"/>
+    </choice>
+    <pkg-ref id="com.macostools.MacSnip.pkg" version="0.1.0" onConclusion="none">MacSnipComponent.pkg</pkg-ref>
+</installer-gui-script>
