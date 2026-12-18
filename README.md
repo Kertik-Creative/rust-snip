@@ -1,6 +1,6 @@
 # Rust Snip
 
-A lightweight, native Windows 11 screenshot & annotation utility written in Rust using Win32, Direct2D/DirectWrite, DXGI Desktop Duplication, WIC, and Windows Runtime OCR.
+A lightweight, native screenshot & annotation utility for **Windows 11** (Rust + Win32, Direct2D/DirectWrite, DXGI Desktop Duplication, WIC, and Windows OCR) and **macOS 14+** (native Swift/AppKit, ScreenCaptureKit, and Vision OCR under `macos/`).
 
 ## Download
 
@@ -106,4 +106,22 @@ Examples:
 
 # Silent uninstall
 "$env:LOCALAPPDATA\Programs\Rust Snip\uninstall.exe" --uninstall --silent
+```
+
+## macOS Version (`macos/`)
+
+A native Swift/AppKit port (**Mac Snip**) targeting macOS 14+ lives under `macos/`:
+
+- **Capture & Menu Bar:** `ScreenCaptureKit` (`SCScreenshotManager`) display capture + `CGWindowListCopyWindowInfo` window enumeration, multi-monitor overlay (`Rect`, `Window`, `Fullscreen`), `0s`/`3s`/`5s`/`10s` delay timer, `NSStatusBar` menu bar item, global `Ctrl+Shift+S` hotkey, and `--tray`/`--snip` IPC.
+- **Annotation Editor & Vision OCR:** Non-destructive `Pan`, `Pen`, `Mark`, `Arrow`, `Box`, `Blur` (12×12 sequential Z-order pixelation), and `Crop` (`Enter` to apply, `Esc` to cancel) with undo/redo, Apple Vision OCR (`VNRecognizeTextRequest`), PNG+TIFF clipboard copy, and PNG/JPEG export.
+- **Built-in Bug Reporter (`⌘⌥B` / Help → Report a Bug…):** Thread-safe diagnostic ring buffer, crash capture (`~/Library/Logs/MacSnip/last-crash.txt`), automatic home-path redaction, Markdown export, and GitHub issue pre-fill.
+- **Download:** Grab `Mac.Snip.Installer.pkg` or `mac-snip-setup` from [Releases](https://github.com/Kertik-Creative/rust-snip/releases) (unsigned ad-hoc builds; grant **Screen Recording** permission on first capture, and if Gatekeeper warns on download, use **System Settings → Privacy & Security → Open Anyway** or `xattr -dr com.apple.quarantine <file>`).
+
+### Building & Testing on macOS
+
+```zsh
+cd macos
+swift run MacSnipSelfTest
+./package_app.sh
+./installer/build_installer.sh
 ```
